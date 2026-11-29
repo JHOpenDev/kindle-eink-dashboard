@@ -57,7 +57,8 @@ local function centered(bb, text, weight, px, y, gray)
         fgcolor = gray and Blitbuffer.Color8(gray) or Blitbuffer.COLOR_BLACK,
         padding = 0,
     }
-    local w = tw:size().w
+    -- TextWidget 没有 size() 方法，宽度用 getWidth()（canvas.lua 同款 API）
+    local w = tw:getWidth()
     tw:paintTo(bb, math.floor((W - w) / 2), y)
     tw:free()
 end

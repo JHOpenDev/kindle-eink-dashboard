@@ -124,7 +124,8 @@ end
 
 function App.sleepImageFresh()
     local lfs = require("libs/libkoreader-lfs")
-    local mtime = lfs.attributes(App.sleepImagePath(), "mtime")
+    -- 注意：libkoreader-lfs 的属性名是 "modification"，不是 "mtime"
+    local mtime = lfs.attributes(App.sleepImagePath(), "modification")
     if not mtime then return false end
     return os.time() - mtime < SLEEP_IMAGE_STALE_SECONDS
 end
