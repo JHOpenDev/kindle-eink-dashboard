@@ -26,7 +26,9 @@ int archive_read_add_passphrase(struct archive *, const char *);
 ]]
 
 local Config = require("weread/config")
-local Wifi = require("weread/wifi")
+-- Wi-Fi 重连是可选增强：模块缺失/异常时退回纯 HTTP 重试，不影响阅读主链路
+local ok_wifi, Wifi = pcall(require, "weread/wifi")
+if not ok_wifi then Wifi = nil end
 
 local HOST = "https://i.weread.qq.com"
 local WX_APP_ID = "wxab9b71ad2b90ff34"
@@ -147,6 +149,12 @@ end
 
 -- Kindle 从休眠醒来后 Wi-Fi 可能仍停在关闭/未关联状态。先主动重连，
 -- 再在等待窗口内重试 HTTP；只重发请求无法恢复 wirelessEnable。
+local function wifiConnected()
+    if not Wifi then return true end
+    local ok, res = pcall(Wifi.isConnected)
+    return ok and res == true
+end
+
 local function request(method, url, body, use_auth, timeout)
     local resp, code, headers = requestOnce(method, url, body, use_auth, timeout)
     if resp or headers ~= true then return resp, code, headers end
@@ -154,14 +162,14 @@ local function request(method, url, body, use_auth, timeout)
 
     local socket = require("socket")
     local deadline = socket.gettime() + NETWORK_WAIT_SECONDS
-    Wifi.ensureConnected()
+    if Wifi then pcall(Wifi.ensureConnected) end
     repeat
         util.usleep(math.floor(NETWORK_RETRY_INTERVAL * 1000000))
-        if Wifi.isConnected() then
+        if wifiConnected() then
             resp, code, headers = requestOnce(method, url, body, use_auth, timeout)
             if resp or headers ~= true then break end
-        else
-            Wifi.ensureConnected()
+        elseif Wifi then
+            pcall(Wifi.ensureConnected)
         end
     until socket.gettime() >= deadline
 

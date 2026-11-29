@@ -112,15 +112,51 @@ local function setupKeyboard()
     end
 end
 
--- 天气息屏：启动拉一次（子进程，自带网络等待重试），成功每 30 分钟刷新，
--- 断网/失败时 60 秒后重试，网络恢复后不必再等半小时。
-function App.startSleepWeather()
-    local SleepWeather = require("weread/sleepweather")
-    SleepWeather.refreshAsync(function(ok)
-        UIManager:scheduleIn(ok and SleepWeather.REFRESH_SECONDS or SleepWeather.RETRY_SECONDS, function()
-            App.startSleepWeather()
-        end)
+-- 天气息屏（自愈式心跳）：每 5 分钟检查 sleep.png 新鲜度，超过 15 分钟自动重绘；
+-- 息屏唤醒后也补检一次。刷新成败不影响心跳续排，任何一环失败都会被下一轮补上。
+local SLEEP_IMAGE_STALE_SECONDS = 15 * 60
+local SLEEP_IMAGE_HEARTBEAT_SECONDS = 5 * 60
+
+function App.sleepImagePath()
+    local Config = require("weread/config")
+    return Config.appDir() .. "/sleep.png"
+end
+
+function App.sleepImageFresh()
+    local lfs = require("libs/libkoreader-lfs")
+    local mtime = lfs.attributes(App.sleepImagePath(), "mtime")
+    if not mtime then return false end
+    return os.time() - mtime < SLEEP_IMAGE_STALE_SECONDS
+end
+
+App._sw_busy_since = nil
+
+function App.refreshSleepImage()
+    -- 上一次还没收尾：180 秒内不叠新的；超时视为卡住，放行重试
+    if App._sw_busy_since then
+        if os.time() - App._sw_busy_since < 180 then return end
+        App._sw_busy_since = nil
+    end
+    local ok, SleepWeather = pcall(require, "weread/sleepweather")
+    if not ok then
+        logger.warn("weread sleepweather load failed:", SleepWeather)
+        return
+    end
+    App._sw_busy_since = os.time()
+    SleepWeather.refreshAsync(function()
+        App._sw_busy_since = nil
     end)
+end
+
+function App.startSleepWeather()
+    if not App.sleepImageFresh() then App.refreshSleepImage() end
+    local function heartbeat()
+        pcall(function()
+            if not App.sleepImageFresh() then App.refreshSleepImage() end
+        end)
+        UIManager:scheduleIn(SLEEP_IMAGE_HEARTBEAT_SECONDS, heartbeat)
+    end
+    UIManager:scheduleIn(SLEEP_IMAGE_HEARTBEAT_SECONDS, heartbeat)
 end
 
 function App:start()
@@ -128,7 +164,7 @@ function App:start()
     setupKeyboard()
     keepAwakeForDev()
     App.hookScreensaver()
-    App.startSleepWeather()
+    pcall(App.startSleepWeather)
     installPerfLog()
     if os.getenv("WEREAD_DEV_INPUT") ~= "0" then startDevInput() end
     if Direct.isLoggedIn() then
@@ -231,6 +267,20 @@ function App.hookScreensaver()
         self.image = nil
         self.image_file = App.sleep_file
         self.screensaver_background = "white"
+    end
+
+    -- 唤醒（息屏结束）后检查新鲜度：长睡眠后的第一张息屏图也印着当天日期
+    if not Screensaver._weread_wake_hook then
+        Screensaver._weread_wake_hook = true
+        local unpack = unpack or table.unpack
+        local orig_close = Screensaver.close
+        Screensaver.close = function(self, ...)
+            local res = { orig_close(self, ...) }
+            pcall(function()
+                if not App.sleepImageFresh() then App.refreshSleepImage() end
+            end)
+            return unpack(res)
+        end
     end
 end
 
