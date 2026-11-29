@@ -10,7 +10,6 @@ local Screen = Device.screen
 
 local Config = require("weread/config")
 local Theme = require("weread/theme")
-local Wifi = require("weread/wifi")
 
 local W, H = Screen:getWidth(), Screen:getHeight()
 local URL = ("https://api.open-meteo.com/v1/forecast"
@@ -88,12 +87,10 @@ local function render(data)
 end
 
 -- 子进程里跑：拉数据 → 渲染 → 原子落盘。成功返回路径，失败返回 nil（保留旧图）。
+-- 注意：这条路径里禁止任何 lipc / 无超时系统调用（曾卡死整个刷新链且不留日志），
+-- 网络不可用就靠 socket 超时失败返回，由外层心跳稍后重试。
 function M.refresh()
-    -- 天气渲染本来就在子进程中，先等无线恢复不会卡住阅读界面。
-    if not Wifi.waitForConnection(Wifi.WAIT_SECONDS) then
-        logger.warn("weread sleepweather: wifi unavailable")
-        return nil
-    end
+    logger.info("weread sleepweather: refresh starting")
     local data
     for _ = 1, 3 do
         data = httpGet(URL, 15)
@@ -114,6 +111,7 @@ function M.refresh()
     bb:writePNG(tmp)
     bb:free()
     os.rename(tmp, out)
+    logger.info("weread sleepweather: sleep.png updated")
     return out
 end
 

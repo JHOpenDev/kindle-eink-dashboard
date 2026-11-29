@@ -143,6 +143,7 @@ function App.refreshSleepImage()
         return
     end
     App._sw_busy_since = os.time()
+    logger.info("weread sleepweather: refresh triggered")
     SleepWeather.refreshAsync(function()
         App._sw_busy_since = nil
     end)
@@ -164,7 +165,8 @@ function App:start()
     setupKeyboard()
     keepAwakeForDev()
     App.hookScreensaver()
-    pcall(App.startSleepWeather)
+    local ok_sw, err_sw = pcall(App.startSleepWeather)
+    if not ok_sw then logger.warn("weread sleepweather start failed:", err_sw) end
     installPerfLog()
     if os.getenv("WEREAD_DEV_INPUT") ~= "0" then startDevInput() end
     if Direct.isLoggedIn() then
