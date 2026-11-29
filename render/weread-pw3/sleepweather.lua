@@ -71,7 +71,8 @@ local function render(data)
     local bb = Blitbuffer.new(W, H, Screen.bb:getType())
     bb:paintRect(0, 0, W, H, Blitbuffer.COLOR_WHITE)
 
-    local t = os.date("*t")
+    -- Kindle 系统时钟是 UTC，日期戳按北京时间显示（否则每天早上 8 点前会印出"昨天"）
+    local t = os.date("*t", os.time() + 8 * 3600)
     local weeks = { "日", "一", "二", "三", "四", "五", "六" }
     centered(bb, string.format("%d年%d月%d日 星期%s", t.year, t.month, t.day, weeks[t.wday]),
         "Medium", 54, 140)
