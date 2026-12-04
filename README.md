@@ -1,5 +1,7 @@
 # kindle-eink-dashboard
 
+**中文** | [English](README.en.md)
+
 把旧款 Kindle（Paperwhite 3 / 7th gen 实测）改造成 **微信读书阅读器 + Mac 驱动的
 墨水屏看板**：默认开机进入微信读书；创建 `weread_stop` 标志后重启进入看板，Mac 渲染
 页面 → 局域网推送 → Kindle 直写 framebuffer 显示，每 5 分钟自动刷新，其余时间睡眠省电。
